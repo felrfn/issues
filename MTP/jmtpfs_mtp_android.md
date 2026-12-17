@@ -1,74 +1,66 @@
-# Solusi Mengakses Perangkat MTP (Android) via Terminal Linux (KDE Plasma)
+# Accessing Android MTP devices with jmtpfs
 
-Dokumentasi ini berisi langkah-langkah untuk mengatasi error `libusb_claim_interface() reports device is busy` dan `Input/output error` saat mencoba masuk (`cd`) ke folder MTP ponsel Android menggunakan `jmtpfs` di environment desktop KDE Plasma.
+`jmtpfs` mounts MTP (Media Transfer Protocol) devices, including Android phones, as a FUSE filesystem. On KDE Plasma, KIO services can claim the device first, causing `jmtpfs` to fail with `libusb_claim_interface() reports device is busy`. A mount interrupted mid-transfer can also leave a stale mountpoint that returns `Input/output error`.
 
----
+## Prerequisites
 
-## ❌ Masalah yang Terjadi
-1. **Device is Busy:** Layanan latar belakang KDE (`kiod` / `kio-fuse`) otomatis mengunci koneksi USB ponsel sehingga `jmtpfs` gagal melakukan inisialisasi.
-2. **Input/Output Error:** Akibat proses *mount* yang menggantung atau terputus di tengah jalan, direktori tujuan (*mountpoint*) menjadi rusak sementara dan tidak bisa diakses (`cd`).
+- `jmtpfs` installed.
+- A USB cable that supports data transfer.
+- Device unlocked and USB mode set to **File Transfer (MTP)**.
 
----
+## Troubleshooting
 
-## 🛠️ Langkah Penyelesaian (Fix)
+### libusb_claim_interface() reports device is busy
 
-### Langkah 1: Reset & Bersihkan Mountpoint yang Rusak
-Jika terminal Anda memunculkan pesan `Input/output error` pada folder lama, lepas paksa (*force unmount*) folder tersebut terlebih dahulu:
+KDE's KIO services (`kiod` and `kio-fuse`) claim MTP devices when connected. Disconnect the USB cable, then stop these services before mounting with `jmtpfs`:
+
+```bash
+systemctl --user stop kde-kiod6.service kde-kiod5.service
+killall kiod6 kiod5 kio-mtp gvfsd-mtp
+```
+
+Errors from unavailable services or processes that are not running can be ignored.
+
+### Input/output error
+
+This error occurs when a mountpoint still references a mount process that has terminated. Force unmount the old mountpoint from the home directory:
 
 ```bash
 cd ~
-# Melepas paksa mountpoint lama
-fusermount -u ~/mtp 2>/dev/null
-sudo umount -f ~/mtp 2>/dev/null
+fusermount -u ~/mtp
+sudo umount -f ~/mtp
 ```
 
-### Langkah 2: Matikan Layanan Pengunci dari KDE Plasma
-KDE sangat agresif mengambil alih perangkat USB baru. Hentikan layanannya untuk sementara agar terminal mendapatkan hak akses penuh:
+## Mounting the device
+
+1. Reconnect the device USB cable.
+2. Unlock the screen and select **File Transfer (MTP)** mode.
+3. Create a new mountpoint and mount the device:
 
 ```bash
-# 1. Cabut kabel USB ponsel dari komputer
-# 2. Jalankan perintah ini untuk menghentikan daemon KIO
-systemctl --user stop kde-kiod6.service kde-kiod5.service 2>/dev/null
-killall -9 kiod6 kiod5 kio-mtp gvfsd-mtp 2>/dev/null
-```
-
-### Langkah 3: Siapkan Kondisi Ponsel
-1. **Colokkan kembali** kabel USB ponsel ke komputer.
-2. Pastikan **layar ponsel menyala dan tidak terkunci** (buka PIN/Pola).
-3. Ubah mode USB di notifikasi ponsel menjadi **Transfer File (MTP)**.
-
-### Langkah 4: Buat Folder Baru & Mount Perangkat
-Gunakan folder tujuan (*mountpoint*) yang benar-benar baru untuk menghindari sisa-sisa *cache* error sebelumnya:
-
-```bash
-# Buat folder bersih baru
 mkdir -p ~/ponsel
-
-# Lakukan mount menggunakan jmtpfs
 jmtpfs ~/ponsel
 ```
-*Pastikan muncul teks `Android device detected, assigning default bug flags` tanpa ada pesan error lanjutan di bawahnya.*
 
-### Langkah 5: Masuk ke Folder Ponsel
-Sekarang folder virtual MTP sudah terhubung secara fisik dan bisa diakses via terminal:
+`jmtpfs` prints `Android device detected, assigning default bug flags` when the device is detected. The device contents can then be accessed from the terminal:
 
 ```bash
-cd ~/ponsel
-ls -l
+ls ~/ponsel
 ```
 
----
+## Unmounting the device
 
-## 🔄 Cara Mengembalikan Fitur Otomatis File Manager (Dolphin)
-Setelah Anda selesai melakukan transfer data melalui terminal dan sudah keluar dari foldernya, lepas perangkat dengan aman dan hidupkan kembali layanan KDE Anda:
+Change to the home directory, then unmount the device before disconnecting the cable or re-enabling KDE services:
 
 ```bash
-# Keluar dari folder ponsel ke direktori home
 cd ~
-
-# Unmount perangkat dengan aman
 fusermount -u ~/ponsel
-
-# Aktifkan kembali layanan grafis Dolphin/KDE
-systemctl --user start kde-kiod6.service kde-kiod5.service 2>/dev/null
 ```
+
+Re-enable the KIO services so Dolphin can access MTP devices automatically:
+
+```bash
+systemctl --user start kde-kiod6.service kde-kiod5.service
+```
+
+If the services are unavailable, the command can be ignored.
