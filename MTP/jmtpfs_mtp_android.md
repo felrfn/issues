@@ -38,14 +38,14 @@ sudo umount -f ~/mtp
 3. Create a new mountpoint and mount the device:
 
 ```bash
-mkdir -p ~/ponsel
-jmtpfs ~/ponsel
+mkdir -p ~/phone
+jmtpfs ~/phone
 ```
 
 `jmtpfs` prints `Android device detected, assigning default bug flags` when the device is detected. The device contents can then be accessed from the terminal:
 
 ```bash
-ls ~/ponsel
+ls ~/phone
 ```
 
 ## Unmounting the device
@@ -54,7 +54,7 @@ Change to the home directory, then unmount the device before disconnecting the c
 
 ```bash
 cd ~
-fusermount -u ~/ponsel
+fusermount -u ~/phone
 ```
 
 Re-enable the KIO services so Dolphin can access MTP devices automatically:
